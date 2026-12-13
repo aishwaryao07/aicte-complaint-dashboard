@@ -9,6 +9,7 @@ import Institution from './pages/Institution';
 import Case from './pages/Case';
 import SubmitComplaint from './pages/SubmitComplaint';
 import MyComplaints from './pages/MyComplaints';
+import NotificationBell from './components/NotificationBell';
 
 // Shows the page only to logged-in users with an allowed role
 function Protected({ roles, children }) {
@@ -37,6 +38,7 @@ function Nav() {
       <span className="spacer" />
       {user ? (
         <>
+                   <NotificationBell />
           <span className="who">
             {user.name} • {ROLE_LABEL[user.role]}
             {user.bureau ? ` (${user.bureau})` : ''}

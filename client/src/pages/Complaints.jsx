@@ -47,6 +47,29 @@ export default function Complaints() {
     ? complaints.filter((c) => c.assignedTo === 'Unassigned')
     : complaints;
 
+      const downloadReport = () => {
+    const quote = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
+    const header = ['Case ID', 'Institution', 'Category', 'Bureau', 'Assigned to', 'Status', 'Priority', 'Due date', 'Overdue'];
+    const rows = shown.map((c) => [
+      c.caseId,
+      c.institutionName,
+      c.category,
+      c.bureau,
+      c.assignedTo,
+      c.status,
+      c.priority,
+      c.dueDate ? new Date(c.dueDate).toLocaleDateString() : '',
+      c.isOverdue ? 'Yes' : 'No',
+    ]);
+    const csv = [header, ...rows].map((r) => r.map(quote).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `complaints-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const clear = () => {
     setFilters(EMPTY);
     setUnassignedOnly(false);
@@ -75,6 +98,7 @@ export default function Complaints() {
           Unassigned only
         </label>
         <button onClick={clear}>Clear</button>
+        <button onClick={downloadReport}>Download report (CSV)</button>
       </div>
 
       <p className="muted">{shown.length} case(s) shown</p>
