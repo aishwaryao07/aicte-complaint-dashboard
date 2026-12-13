@@ -1,19 +1,36 @@
 const express = require('express');
+const path = require('path');
 const Complaint = require('../models/Complaint');
-const { findRelated } = require('../services/relatedCases');
+const Institution = require('../models/Institution');
 const AuditLog = require('../models/AuditLog');
+const { findRelated } = require('../services/relatedCases');
+const { CATEGORIES, CATEGORY_TO_BUREAU, CLOSED, nextCaseId } = require('../services/caseRules');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const { uploadFiles, removeFiles, UPLOAD_DIR } = require('../middleware/upload');
 
 const router = express.Router();
+router.use(requireAuth); // every route below needs a login
 
 // "Overdue" is computed, never stored
 const withOverdue = (c) => ({
   ...c,
-  isOverdue: !!c.dueDate && new Date(c.dueDate) < new Date() && c.status !== 'Closed',
+  isOverdue: !!c.dueDate && new Date(c.dueDate) < new Date() && !CLOSED.includes(c.status),
 });
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// GET /api/complaints  (supports filters)
+// Institutions may only see their own complaints
+const canView = (user, c) => user.role !== 'institution' || c.institutionId === user.institutionId;
+
+// Adds institutionName to each complaint
+async function withNames(list) {
+  const ids = [...new Set(list.map((c) => c.institutionId))];
+  const insts = await Institution.find({ institutionId: { $in: ids } }).lean();
+  const names = Object.fromEntries(insts.map((i) => [i.institutionId, i.name]));
+  return list.map((c) => ({ ...c, institutionName: names[c.institutionId] || c.institutionId }));
+}
+
+// GET /api/complaints  (filters: institutionId, bureau, status, category, priority, search)
 router.get('/', async (req, res) => {
   try {
     const { institutionId, bureau, status, category, priority, search } = req.query;
@@ -23,31 +40,123 @@ router.get('/', async (req, res) => {
     if (status) filter.status = status;
     if (category) filter.category = category;
     if (priority) filter.priority = priority;
+
     if (search) {
       const rx = new RegExp(escapeRegex(search), 'i');
-      filter.$or = [{ caseId: rx }, { description: rx }];
+      const byName = await Institution.find({ name: rx }, 'institutionId').lean();
+      filter.$or = [
+        { caseId: rx },
+        { description: rx },
+        { institutionId: rx },
+        { institutionId: { $in: byName.map((i) => i.institutionId) } },
+      ];
     }
 
+    // An institution always sees only its own cases, whatever the URL says
+    if (req.user.role === 'institution') filter.institutionId = req.user.institutionId;
+
     const complaints = await Complaint.find(filter).sort({ updatedAt: -1 }).lean();
-    res.json(complaints.map(withOverdue));
+    res.json(await withNames(complaints.map(withOverdue)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/complaints/:caseId  (one case)
+// POST /api/complaints  (institutions submit a new complaint, with optional files)
+// Accepts multipart form data (with files) or plain JSON (without files)
+router.post('/', requireRole('institution'), uploadFiles, async (req, res) => {
+  const files = req.files || [];
+  try {
+    const { category, description, priority } = req.body;
+
+    if (!CATEGORIES.includes(category)) {
+      removeFiles(files);
+      return res.status(400).json({ error: 'Please choose a valid category' });
+    }
+    if (!description || description.trim().length < 20) {
+      removeFiles(files);
+      return res.status(400).json({ error: 'Please describe the complaint in at least 20 characters' });
+    }
+
+    const attachments = files.map((f) => ({
+      originalName: f.originalname,
+      filename: f.filename,
+      mimeType: f.mimetype,
+      size: f.size,
+    }));
+
+    let complaint;
+    for (let i = 0; i < 5 && !complaint; i++) {
+      try {
+        complaint = await Complaint.create({
+          caseId: await nextCaseId(),
+          institutionId: req.user.institutionId, // taken from the login, never from the form
+          bureau: CATEGORY_TO_BUREAU[category],
+          category,
+          description: description.trim(),
+          priority: ['Low', 'Medium', 'High'].includes(priority) ? priority : 'Medium',
+          status: 'New',
+          assignedTo: 'Unassigned',
+          dueDate: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000), // 15 days
+          submittedBy: req.user.name,
+          attachments,
+        });
+      } catch (err) {
+        if (err.code !== 11000) throw err; // duplicate ID because two people submitted at once: retry
+      }
+    }
+    if (!complaint) {
+      removeFiles(files);
+      return res.status(500).json({ error: 'Could not create the complaint, please try again' });
+    }
+
+    await AuditLog.create({
+      caseId: complaint.caseId,
+      action: 'CREATED',
+      to: 'New',
+      reason: `Submitted by ${req.user.name}${attachments.length ? ` with ${attachments.length} attachment(s)` : ''}`,
+      actor: req.user.name,
+    });
+
+    res.status(201).json(withOverdue(complaint.toObject()));
+  } catch (err) {
+    removeFiles(files);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/complaints/:caseId
 router.get('/:caseId', async (req, res) => {
   try {
     const complaint = await Complaint.findOne({ caseId: req.params.caseId }).lean();
-    if (!complaint) return res.status(404).json({ error: 'Case not found' });
-    res.json(withOverdue(complaint));
+    if (!complaint || !canView(req.user, complaint)) return res.status(404).json({ error: 'Case not found' });
+    const [withName] = await withNames([withOverdue(complaint)]);
+    res.json(withName);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/complaints/:caseId/related  (suggested related cases)
-router.get('/:caseId/related', async (req, res) => {
+// GET /api/complaints/:caseId/files/:filename  (download an attachment)
+router.get('/:caseId/files/:filename', async (req, res) => {
+  try {
+    const complaint = await Complaint.findOne({ caseId: req.params.caseId }).lean();
+    if (!complaint || !canView(req.user, complaint)) return res.status(404).json({ error: 'File not found' });
+
+    // Only files recorded on this complaint can be downloaded (blocks path tricks like ../)
+    const file = complaint.attachments.find((a) => a.filename === req.params.filename);
+    if (!file) return res.status(404).json({ error: 'File not found' });
+
+    res.download(path.join(UPLOAD_DIR, file.filename), file.originalName, (err) => {
+      if (err && !res.headersSent) res.status(404).json({ error: 'File is no longer available' });
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/complaints/:caseId/related  (officers and admins only)
+router.get('/:caseId/related', requireRole('officer', 'admin'), async (req, res) => {
   try {
     const related = await findRelated(req.params.caseId);
     if (!related) return res.status(404).json({ error: 'Case not found' });
@@ -58,9 +167,10 @@ router.get('/:caseId/related', async (req, res) => {
 });
 
 // PATCH /api/complaints/:caseId/status  (status change and/or handoff, reason required)
-router.patch('/:caseId/status', async (req, res) => {
+router.patch('/:caseId/status', requireRole('officer', 'admin'), async (req, res) => {
   try {
-    const { status, reason, assignedTo, bureau, actor = 'demo.officer' } = req.body;
+    const { status, reason, assignedTo, bureau } = req.body;
+    const actor = req.user.name; // from the login, not from the request
 
     if (!reason || !reason.trim()) return res.status(400).json({ error: 'A reason is required' });
     if (!status && !assignedTo && !bureau) return res.status(400).json({ error: 'Nothing to update' });
@@ -72,6 +182,11 @@ router.patch('/:caseId/status', async (req, res) => {
 
     const complaint = await Complaint.findOne({ caseId: req.params.caseId });
     if (!complaint) return res.status(404).json({ error: 'Case not found' });
+
+    // Officers may change only cases in their own Bureau
+    if (req.user.role === 'officer' && complaint.bureau !== req.user.bureau) {
+      return res.status(403).json({ error: `This case belongs to ${complaint.bureau}. Only that Bureau can change it.` });
+    }
 
     const logs = [];
 
@@ -105,8 +220,8 @@ router.patch('/:caseId/status', async (req, res) => {
   }
 });
 
-// GET /api/complaints/:caseId/audit  (timeline, oldest first)
-router.get('/:caseId/audit', async (req, res) => {
+// GET /api/complaints/:caseId/audit  (officers and admins only, oldest first)
+router.get('/:caseId/audit', requireRole('officer', 'admin'), async (req, res) => {
   try {
     const logs = await AuditLog.find({ caseId: req.params.caseId }).sort({ createdAt: 1 }).lean();
     res.json(logs);
@@ -116,9 +231,10 @@ router.get('/:caseId/audit', async (req, res) => {
 });
 
 // POST /api/complaints/:caseId/links  (confirm or reject a suggested relationship)
-router.post('/:caseId/links', async (req, res) => {
+router.post('/:caseId/links', requireRole('officer', 'admin'), async (req, res) => {
   try {
-    const { relatedCaseId, decision, reason, actor = 'demo.officer' } = req.body;
+    const { relatedCaseId, decision, reason } = req.body;
+    const actor = req.user.name;
 
     if (!relatedCaseId || !decision) return res.status(400).json({ error: 'relatedCaseId and decision are required' });
     if (!['Confirmed', 'Rejected'].includes(decision)) return res.status(400).json({ error: 'decision must be Confirmed or Rejected' });

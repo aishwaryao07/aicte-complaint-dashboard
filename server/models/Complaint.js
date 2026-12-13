@@ -9,11 +9,18 @@ const complaintSchema = new mongoose.Schema({
   priority: { type: String, enum: ['Low', 'Medium', 'High'], default: 'Medium' },
   status: {
     type: String,
-    enum: ['New', 'Under review', 'Pending action', 'Awaiting other Bureau', 'Closed'],
+    enum: ['New', 'Under review', 'Pending action', 'Awaiting other Bureau', 'Resolved', 'Closed'],
     default: 'New',
   },
   assignedTo: { type: String, default: 'Unassigned' },
   dueDate: Date,
+  submittedBy: String, // name of the user who submitted it
+  attachments: [{
+    originalName: String,
+    filename: String,
+    mimeType: String,
+    size: Number,
+  }],
   relatedCases: [{
     caseId: String,
     reviewStatus: { type: String, enum: ['Suggested', 'Confirmed', 'Rejected'], default: 'Suggested' },

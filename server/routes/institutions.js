@@ -1,8 +1,11 @@
 const express = require('express');
 const Institution = require('../models/Institution');
 const Complaint = require('../models/Complaint');
+const { CLOSED } = require('../services/caseRules');
+const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
+router.use(requireAuth, requireRole('officer', 'admin'));
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -35,10 +38,10 @@ router.get('/:institutionId', async (req, res) => {
     const now = new Date();
     const complaints = raw.map((c) => ({
       ...c,
-      isOverdue: !!c.dueDate && new Date(c.dueDate) < now && c.status !== 'Closed',
+      isOverdue: !!c.dueDate && new Date(c.dueDate) < now && !CLOSED.includes(c.status),
     }));
 
-    const open = complaints.filter((c) => c.status !== 'Closed');
+    const open = complaints.filter((c) => !CLOSED.includes(c.status));
     const activeBureaus = [...new Set(open.map((c) => c.bureau))];
 
     // Coordination alert: 2+ open cases involving 2+ different Bureaus
