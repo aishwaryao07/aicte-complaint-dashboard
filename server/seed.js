@@ -1,8 +1,10 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 const Institution = require('./models/Institution');
 const Complaint = require('./models/Complaint');
 const AuditLog = require('./models/AuditLog');
+const User = require('./models/User');
 
 const days = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000);
 
@@ -27,12 +29,17 @@ const complaints = [
     status: 'Under review', assignedTo: 'RB Officer 2', dueDate: days(8) },
   { caseId: 'AI-1005', institutionId: 'INST-427', bureau: 'PGRC', category: 'Fee-related grievance',
     description: 'Synthetic: fee refund not processed.', priority: 'High',
-    status: 'Pending action', assignedTo: 'PGRC Officer 2', dueDate: days(-6) }, // overdue
+    status: 'Pending action', assignedTo: 'PGRC Officer 2', dueDate: days(-6) },
 ];
+
+// DEMO accounts only. Never use these passwords for anything real.
+const DEMO_PASSWORD = 'Demo@1234';
 
 (async () => {
   await mongoose.connect(process.env.MONGO_URI);
-  await Promise.all([Institution.deleteMany(), Complaint.deleteMany(), AuditLog.deleteMany()]);
+  await Promise.all([
+    Institution.deleteMany(), Complaint.deleteMany(), AuditLog.deleteMany(), User.deleteMany(),
+  ]);
 
   await Institution.insertMany(institutions);
   await Complaint.insertMany(complaints);
@@ -40,6 +47,14 @@ const complaints = [
     caseId: c.caseId, action: 'CREATED', to: c.status, reason: 'Seed data', actor: 'system',
   })));
 
-  console.log('Seeded', institutions.length, 'institutions and', complaints.length, 'complaints');
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  await User.insertMany([
+    { name: 'AICTE Admin', email: 'admin@aicte.demo', passwordHash, role: 'admin' },
+    { name: 'RB Officer 1', email: 'rb1@aicte.demo', passwordHash, role: 'officer', bureau: 'RB' },
+    { name: 'PGRC Officer 1', email: 'pgrc1@aicte.demo', passwordHash, role: 'officer', bureau: 'PGRC' },
+    { name: 'Demo Institute Contact', email: 'inst204@demo.edu', passwordHash, role: 'institution', institutionId: 'INST-204' },
+  ]);
+
+  console.log('Seeded', institutions.length, 'institutions,', complaints.length, 'complaints and 4 demo users');
   await mongoose.disconnect();
 })();
