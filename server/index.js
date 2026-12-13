@@ -18,6 +18,7 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/complaints', require('./routes/complaints'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/institutions', require('./routes/institutions'));
+app.use('/api/notifications', require('./routes/notifications'));
 
 mongoose.connect(process.env.MONGO_URI)
   .then(() => {

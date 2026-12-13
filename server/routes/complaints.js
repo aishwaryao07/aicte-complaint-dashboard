@@ -1,12 +1,12 @@
 const express = require('express');
-const path = require('path');
 const Complaint = require('../models/Complaint');
 const Institution = require('../models/Institution');
 const AuditLog = require('../models/AuditLog');
+const Attachment = require('../models/Attachment');
 const { findRelated } = require('../services/relatedCases');
 const { CATEGORIES, CATEGORY_TO_BUREAU, CLOSED, nextCaseId } = require('../services/caseRules');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { uploadFiles, removeFiles, UPLOAD_DIR } = require('../middleware/upload');
+const { uploadFiles } = require('../middleware/upload');
 
 const router = express.Router();
 router.use(requireAuth); // every route below needs a login
@@ -66,23 +66,26 @@ router.get('/', async (req, res) => {
 // Accepts multipart form data (with files) or plain JSON (without files)
 router.post('/', requireRole('institution'), uploadFiles, async (req, res) => {
   const files = req.files || [];
+  let saved = [];
   try {
     const { category, description, priority } = req.body;
 
     if (!CATEGORIES.includes(category)) {
-      removeFiles(files);
       return res.status(400).json({ error: 'Please choose a valid category' });
     }
     if (!description || description.trim().length < 20) {
-      removeFiles(files);
       return res.status(400).json({ error: 'Please describe the complaint in at least 20 characters' });
     }
 
-    const attachments = files.map((f) => ({
-      originalName: f.originalname,
-      filename: f.filename,
-      mimeType: f.mimetype,
-      size: f.size,
+    // Files are stored in MongoDB, so they survive redeploys
+    saved = await Attachment.insertMany(
+      files.map((f) => ({ data: f.buffer, mimeType: f.mimetype, originalName: f.originalname, size: f.size }))
+    );
+    const attachments = saved.map((a) => ({
+      originalName: a.originalName,
+      filename: String(a._id), // the Attachment id
+      mimeType: a.mimeType,
+      size: a.size,
     }));
 
     let complaint;
@@ -106,7 +109,7 @@ router.post('/', requireRole('institution'), uploadFiles, async (req, res) => {
       }
     }
     if (!complaint) {
-      removeFiles(files);
+      await Attachment.deleteMany({ _id: { $in: saved.map((a) => a._id) } });
       return res.status(500).json({ error: 'Could not create the complaint, please try again' });
     }
 
@@ -120,7 +123,7 @@ router.post('/', requireRole('institution'), uploadFiles, async (req, res) => {
 
     res.status(201).json(withOverdue(complaint.toObject()));
   } catch (err) {
-    removeFiles(files);
+    if (saved.length) await Attachment.deleteMany({ _id: { $in: saved.map((a) => a._id) } });
     res.status(500).json({ error: err.message });
   }
 });
@@ -143,13 +146,19 @@ router.get('/:caseId/files/:filename', async (req, res) => {
     const complaint = await Complaint.findOne({ caseId: req.params.caseId }).lean();
     if (!complaint || !canView(req.user, complaint)) return res.status(404).json({ error: 'File not found' });
 
-    // Only files recorded on this complaint can be downloaded (blocks path tricks like ../)
+    // Only files recorded on this complaint can be downloaded
     const file = complaint.attachments.find((a) => a.filename === req.params.filename);
     if (!file) return res.status(404).json({ error: 'File not found' });
 
-    res.download(path.join(UPLOAD_DIR, file.filename), file.originalName, (err) => {
-      if (err && !res.headersSent) res.status(404).json({ error: 'File is no longer available' });
+    const doc = await Attachment.findById(file.filename);
+    if (!doc) return res.status(404).json({ error: 'File is no longer available' });
+
+    res.set({
+      'Content-Type': doc.mimeType,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(doc.originalName)}`,
+      'Content-Length': doc.data.length,
     });
+    res.send(doc.data);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -231,6 +240,9 @@ router.get('/:caseId/audit', requireRole('officer', 'admin'), async (req, res) =
 });
 
 // POST /api/complaints/:caseId/links  (confirm or reject a suggested relationship)
+// POST /api/complaints/:caseId/links  (confirm or reject a suggested relationship)
+// POST /api/complaints/:caseId/links  (confirm or reject a suggested relationship)
+// POST /api/complaints/:caseId/links  (confirm or reject a suggested relationship)
 router.post('/:caseId/links', requireRole('officer', 'admin'), async (req, res) => {
   try {
     const { relatedCaseId, decision, reason } = req.body;
@@ -246,6 +258,18 @@ router.post('/:caseId/links', requireRole('officer', 'admin'), async (req, res) 
       Complaint.findOne({ caseId: relatedCaseId }),
     ]);
     if (!a || !b) return res.status(404).json({ error: 'Case not found' });
+
+    // Officers may confirm or reject links only when both cases are in their own Bureau
+    if (req.user.role === 'officer' && a.bureau !== req.user.bureau) {
+      return res.status(403).json({
+        error: `This case belongs to ${a.bureau}. Only that Bureau can confirm or reject its links.`,
+      });
+    }
+    if (req.user.role === 'officer' && b.bureau !== req.user.bureau) {
+      return res.status(403).json({
+        error: `The related case belongs to ${b.bureau}. Both cases must be in your Bureau.`,
+      });
+    }
 
     // Store the decision on both cases so each one shows the link
     const setLink = (doc, otherId) => {

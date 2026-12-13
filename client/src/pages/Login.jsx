@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 
+// Demo shortcuts: emails only, never passwords. Shown in development only.
 const DEMO = [
   { label: 'Admin', email: 'admin@aicte.demo' },
-  { label: 'RB officer', email: 'rb1@aicte.demo' },
-  { label: 'PGRC officer', email: 'pgrc1@aicte.demo' },
+  { label: 'RB officer 1', email: 'rb1@aicte.demo' },
+  { label: 'RB officer 2', email: 'rb2@aicte.demo' },
+  { label: 'RB officer 3', email: 'rb3@aicte.demo' },
+  { label: 'PGRC officer 1', email: 'pgrc1@aicte.demo' },
+  { label: 'PGRC officer 2', email: 'pgrc2@aicte.demo' },
   { label: 'Institution', email: 'inst204@demo.edu' },
 ];
 
@@ -57,24 +61,26 @@ export default function Login() {
         New institution? <Link to="/register">Register here</Link>
       </p>
 
-      <div className="demo-box">
-        <strong>Demo accounts</strong>
-        <p className="muted">Click one to fill the form, then press Log in. Password for all: Demo@1234</p>
-        <div className="demo-buttons">
-          {DEMO.map((d) => (
-            <button
-              key={d.email}
-              type="button"
-              onClick={() => {
-                setEmail(d.email);
-                setPassword('Demo@1234');
-              }}
-            >
-              {d.label}
-            </button>
-          ))}
+      {import.meta.env.DEV && (
+        <div className="demo-box">
+          <h3 className="demo-title">Demo accounts</h3>
+          <p className="demo-help">Click one to fill in the email, then type the password.</p>
+          <div className="demo-buttons">
+            {DEMO.map((d) => (
+              <button
+                key={d.label}
+                type="button"
+                onClick={() => {
+                  setEmail(d.email);
+                  setPassword('');
+                }}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -5,6 +5,8 @@ const Institution = require('./models/Institution');
 const Complaint = require('./models/Complaint');
 const AuditLog = require('./models/AuditLog');
 const User = require('./models/User');
+const Attachment = require('./models/Attachment');
+
 
 const days = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000);
 
@@ -37,8 +39,8 @@ const DEMO_PASSWORD = 'Demo@1234';
 
 (async () => {
   await mongoose.connect(process.env.MONGO_URI);
-  await Promise.all([
-    Institution.deleteMany(), Complaint.deleteMany(), AuditLog.deleteMany(), User.deleteMany(),
+   await Promise.all([
+    Institution.deleteMany(), Complaint.deleteMany(), AuditLog.deleteMany(), User.deleteMany(), Attachment.deleteMany(),
   ]);
 
   await Institution.insertMany(institutions);
@@ -55,8 +57,9 @@ const DEMO_PASSWORD = 'Demo@1234';
     { name: 'PGRC Officer 1', email: 'pgrc1@aicte.demo', passwordHash, role: 'officer', bureau: 'PGRC' },
     { name: 'PGRC Officer 2', email: 'pgrc2@aicte.demo', passwordHash, role: 'officer', bureau: 'PGRC' },
     { name: 'Demo Institute Contact', email: 'inst204@demo.edu', passwordHash, role: 'institution', institutionId: 'INST-204' },
+    { name: 'RB Officer 3', email: 'rb3@aicte.demo', passwordHash, role: 'officer', bureau: 'RB' },
   ]);
 
-  console.log('Seeded', institutions.length, 'institutions,', complaints.length, 'complaints and 6 demo users');
+  console.log('Seeded', institutions.length, 'institutions,', complaints.length, 'complaints and 7 demo users');
   await mongoose.disconnect();
 })();

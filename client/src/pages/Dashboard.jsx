@@ -8,6 +8,9 @@ const COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#64748b'
 
 const toData = (obj = {}) => Object.entries(obj).map(([name, value]) => ({ name, value }));
 
+// Shortens long labels so they cannot run into each other
+const short = (v) => (v.length > 14 ? v.slice(0, 13) + '…' : v);
+
 function Card({ label, value, tone }) {
   return (
     <div className={`card ${tone || ''}`}>
@@ -68,7 +71,7 @@ export default function Dashboard() {
       {summary.totalCases > 0 && (
         <div className="charts">
           <ChartBox title="Cases by Bureau">
-            <ResponsiveContainer width="100%" height={200}>
+            <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie data={byBureau} dataKey="value" nameKey="name" outerRadius={70} label>
                   {byBureau.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
@@ -79,9 +82,17 @@ export default function Dashboard() {
           </ChartBox>
 
           <ChartBox title="Cases by status">
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={byStatus}>
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={byStatus} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 10 }}
+                  interval={0}
+                  angle={-35}
+                  textAnchor="end"
+                  height={70}
+                  tickFormatter={short}
+                />
                 <YAxis allowDecimals={false} />
                 <Tooltip />
                 <Bar dataKey="value" fill="#3b82f6" />
@@ -90,9 +101,17 @@ export default function Dashboard() {
           </ChartBox>
 
           <ChartBox title="Cases by category">
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={byCategory}>
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={byCategory} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 10 }}
+                  interval={0}
+                  angle={-35}
+                  textAnchor="end"
+                  height={70}
+                  tickFormatter={short}
+                />
                 <YAxis allowDecimals={false} />
                 <Tooltip />
                 <Bar dataKey="value" fill="#10b981" />

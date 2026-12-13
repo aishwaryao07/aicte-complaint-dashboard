@@ -47,7 +47,7 @@ export default function Complaints() {
     ? complaints.filter((c) => c.assignedTo === 'Unassigned')
     : complaints;
 
-      const downloadReport = () => {
+  const downloadReport = () => {
     const quote = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`;
     const header = ['Case ID', 'Institution', 'Category', 'Bureau', 'Assigned to', 'Status', 'Priority', 'Due date', 'Overdue'];
     const rows = shown.map((c) => [
@@ -79,26 +79,28 @@ export default function Complaints() {
     <div>
       <h1>Complaint register</h1>
 
-      <div className="filters">
-        <input
-          placeholder="Search institution name or case ID"
-          value={filters.search}
-          onChange={set('search')}
-        />
-        {select('bureau', 'All Bureaus', BUREAUS)}
-        {select('status', 'All statuses', STATUSES)}
-        {select('priority', 'All priorities', PRIORITIES)}
-        {select('category', 'All categories', CATEGORIES)}
-        <label className="check">
+      <div className="reg-filters">
+        <div className="reg-filter-row">
           <input
-            type="checkbox"
-            checked={unassignedOnly}
-            onChange={(e) => setUnassignedOnly(e.target.checked)}
+            placeholder="Search institution name or case ID"
+            value={filters.search}
+            onChange={set('search')}
           />
-          Unassigned only
-        </label>
-        <button onClick={clear}>Clear</button>
-        <button onClick={downloadReport}>Download report (CSV)</button>
+          {select('bureau', 'All Bureaus', BUREAUS)}
+          {select('status', 'All statuses', STATUSES)}
+          {select('priority', 'All priorities', PRIORITIES)}
+          {select('category', 'All categories', CATEGORIES)}
+
+          <label className="reg-check">
+            <input
+              type="checkbox"
+              checked={unassignedOnly}
+              onChange={(e) => setUnassignedOnly(e.target.checked)}
+            />
+            <span>Unassigned only</span>
+          </label>
+          <button type="button" onClick={clear}>Clear</button>
+        </div>
       </div>
 
       <p className="muted">{shown.length} case(s) shown</p>
@@ -140,6 +142,12 @@ export default function Complaints() {
           )}
         </tbody>
       </table>
+
+      <div className="reg-footer">
+        <button type="button" onClick={downloadReport} disabled={shown.length === 0}>
+          Download CSV
+        </button>
+      </div>
     </div>
   );
 }
