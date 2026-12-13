@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
+import { useAuth } from '../AuthContext';
 
 function Card({ label, value, tone }) {
   return (
@@ -12,6 +13,8 @@ function Card({ label, value, tone }) {
 }
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  const isInstitution = user.role === 'institution';
   const [summary, setSummary] = useState(null);
   const [complaints, setComplaints] = useState([]);
   const [error, setError] = useState('');
@@ -33,10 +36,16 @@ export default function Dashboard() {
       <h1>Dashboard</h1>
       <p className="muted">Prototype • Synthetic data</p>
 
+      {isInstitution && (
+        <p><Link to="/submit">+ Submit a new complaint</Link></p>
+      )}
+
       <div className="cards">
         <Card label="Total cases" value={summary.totalCases} />
         <Card label="Open cases" value={summary.openCases} />
-        <Card label="Related-case groups" value={summary.relatedCaseGroups} tone="warn" />
+        {!isInstitution && (
+          <Card label="Related-case groups" value={summary.relatedCaseGroups} tone="warn" />
+        )}
         <Card label="Overdue cases" value={summary.overdueCases} tone="danger" />
       </div>
 
@@ -54,15 +63,22 @@ export default function Dashboard() {
         <tbody>
           {complaints.map((c) => (
             <tr key={c.caseId}>
-              <td>{c.caseId}</td>
+              <td><Link to={`/cases/${c.caseId}`}>{c.caseId}</Link></td>
               <td>
-                <Link to={`/institutions/${c.institutionId}`}>{c.institutionId}</Link>
+                {isInstitution ? (
+                  c.institutionName
+                ) : (
+                  <Link to={`/institutions/${c.institutionId}`}>{c.institutionId}</Link>
+                )}
               </td>
               <td>{c.bureau}</td>
               <td>{c.status}</td>
               <td>{c.isOverdue ? 'Yes' : '-'}</td>
             </tr>
           ))}
+          {complaints.length === 0 && (
+            <tr><td colSpan="5">No complaints yet.</td></tr>
+          )}
         </tbody>
       </table>
     </div>

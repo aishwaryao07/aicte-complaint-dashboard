@@ -51,10 +51,12 @@ const DEMO_PASSWORD = 'Demo@1234';
   await User.insertMany([
     { name: 'AICTE Admin', email: 'admin@aicte.demo', passwordHash, role: 'admin' },
     { name: 'RB Officer 1', email: 'rb1@aicte.demo', passwordHash, role: 'officer', bureau: 'RB' },
+    { name: 'RB Officer 2', email: 'rb2@aicte.demo', passwordHash, role: 'officer', bureau: 'RB' },
     { name: 'PGRC Officer 1', email: 'pgrc1@aicte.demo', passwordHash, role: 'officer', bureau: 'PGRC' },
+    { name: 'PGRC Officer 2', email: 'pgrc2@aicte.demo', passwordHash, role: 'officer', bureau: 'PGRC' },
     { name: 'Demo Institute Contact', email: 'inst204@demo.edu', passwordHash, role: 'institution', institutionId: 'INST-204' },
   ]);
 
-  console.log('Seeded', institutions.length, 'institutions,', complaints.length, 'complaints and 4 demo users');
+  console.log('Seeded', institutions.length, 'institutions,', complaints.length, 'complaints and 6 demo users');
   await mongoose.disconnect();
 })();

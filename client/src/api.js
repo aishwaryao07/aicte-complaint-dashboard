@@ -38,3 +38,18 @@ export async function api(path, options = {}) {
   if (!res.ok) throw new Error((data && data.error) || 'Request failed');
   return data;
 }
+
+// Downloads a protected file by sending the token, then saving the result
+export async function downloadFile(path, filename) {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!res.ok) throw new Error('File could not be downloaded');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

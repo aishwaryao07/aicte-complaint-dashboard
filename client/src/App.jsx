@@ -7,6 +7,8 @@ import Complaints from './pages/Complaints';
 import Institutions from './pages/Institutions';
 import Institution from './pages/Institution';
 import Case from './pages/Case';
+import SubmitComplaint from './pages/SubmitComplaint';
+import MyComplaints from './pages/MyComplaints';
 
 // Shows the page only to logged-in users with an allowed role
 function Protected({ roles, children }) {
@@ -17,21 +19,21 @@ function Protected({ roles, children }) {
 }
 
 const ROLE_LABEL = { admin: 'Admin', officer: 'Officer', institution: 'Institution' };
+const STAFF = ['admin', 'officer'];
 
 function Nav() {
   const { user, logout } = useAuth();
-  const staff = user && (user.role === 'admin' || user.role === 'officer');
+  const staff = user && STAFF.includes(user.role);
+  const institution = user && user.role === 'institution';
 
   return (
     <nav className="nav">
       <strong>Institution Complaint Monitor</strong>
-      {user && (
-        <NavLink to="/" end>
-          Dashboard
-        </NavLink>
-      )}
+      {user && <NavLink to="/" end>Dashboard</NavLink>}
       {staff && <NavLink to="/complaints">Complaints</NavLink>}
       {staff && <NavLink to="/institutions">Institutions</NavLink>}
+      {institution && <NavLink to="/my-complaints">My complaints</NavLink>}
+      {institution && <NavLink to="/submit">Submit complaint</NavLink>}
       <span className="spacer" />
       {user ? (
         <>
@@ -40,9 +42,7 @@ function Nav() {
             {user.bureau ? ` (${user.bureau})` : ''}
             {user.institutionId ? ` (${user.institutionId})` : ''}
           </span>
-          <button className="link-button" onClick={logout}>
-            Log out
-          </button>
+          <button className="link-button" onClick={logout}>Log out</button>
         </>
       ) : (
         <>
@@ -64,9 +64,11 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/" element={<Protected><Dashboard /></Protected>} />
-            <Route path="/complaints" element={<Protected roles={['admin', 'officer']}><Complaints /></Protected>} />
-            <Route path="/institutions" element={<Protected roles={['admin', 'officer']}><Institutions /></Protected>} />
-            <Route path="/institutions/:id" element={<Protected roles={['admin', 'officer']}><Institution /></Protected>} />
+            <Route path="/complaints" element={<Protected roles={STAFF}><Complaints /></Protected>} />
+            <Route path="/institutions" element={<Protected roles={STAFF}><Institutions /></Protected>} />
+            <Route path="/institutions/:id" element={<Protected roles={STAFF}><Institution /></Protected>} />
+            <Route path="/my-complaints" element={<Protected roles={['institution']}><MyComplaints /></Protected>} />
+            <Route path="/submit" element={<Protected roles={['institution']}><SubmitComplaint /></Protected>} />
             <Route path="/cases/:caseId" element={<Protected><Case /></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

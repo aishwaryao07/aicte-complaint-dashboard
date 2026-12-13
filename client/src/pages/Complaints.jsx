@@ -3,11 +3,21 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 
 const BUREAUS = ['RB', 'PGRC', 'OTHER'];
-const STATUSES = ['New', 'Under review', 'Pending action', 'Awaiting other Bureau', 'Closed'];
+const STATUSES = ['New', 'Under review', 'Pending action', 'Awaiting other Bureau', 'Resolved', 'Closed'];
 const PRIORITIES = ['Low', 'Medium', 'High'];
+const CATEGORIES = [
+  'Regulatory compliance',
+  'Approval-related issue',
+  'Student grievance',
+  'Fee-related grievance',
+  'Other',
+];
+
+const EMPTY = { search: '', bureau: '', status: '', priority: '', category: '' };
 
 export default function Complaints() {
-  const [filters, setFilters] = useState({ search: '', bureau: '', status: '', priority: '' });
+  const [filters, setFilters] = useState(EMPTY);
+  const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [complaints, setComplaints] = useState([]);
   const [error, setError] = useState('');
 
@@ -33,17 +43,41 @@ export default function Complaints() {
     </select>
   );
 
+  const shown = unassignedOnly
+    ? complaints.filter((c) => c.assignedTo === 'Unassigned')
+    : complaints;
+
+  const clear = () => {
+    setFilters(EMPTY);
+    setUnassignedOnly(false);
+  };
+
   return (
     <div>
       <h1>Complaint register</h1>
 
       <div className="filters">
-        <input placeholder="Search case ID or text" value={filters.search} onChange={set('search')} />
+        <input
+          placeholder="Search institution name or case ID"
+          value={filters.search}
+          onChange={set('search')}
+        />
         {select('bureau', 'All Bureaus', BUREAUS)}
         {select('status', 'All statuses', STATUSES)}
         {select('priority', 'All priorities', PRIORITIES)}
-        <button onClick={() => setFilters({ search: '', bureau: '', status: '', priority: '' })}>Clear</button>
+        {select('category', 'All categories', CATEGORIES)}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={unassignedOnly}
+            onChange={(e) => setUnassignedOnly(e.target.checked)}
+          />
+          Unassigned only
+        </label>
+        <button onClick={clear}>Clear</button>
       </div>
+
+      <p className="muted">{shown.length} case(s) shown</p>
 
       {error && <p className="error">Could not load data: {error}</p>}
 
@@ -61,11 +95,11 @@ export default function Complaints() {
           </tr>
         </thead>
         <tbody>
-          {complaints.map((c) => (
+          {shown.map((c) => (
             <tr key={c.caseId}>
               <td><Link to={`/cases/${c.caseId}`}>{c.caseId}</Link></td>
               <td>
-                <Link to={`/institutions/${c.institutionId}`}>{c.institutionId}</Link>
+                <Link to={`/institutions/${c.institutionId}`}>{c.institutionName}</Link>
               </td>
               <td>{c.category}</td>
               <td>{c.bureau}</td>
@@ -75,7 +109,7 @@ export default function Complaints() {
               <td>{c.isOverdue ? 'Yes' : '-'}</td>
             </tr>
           ))}
-          {complaints.length === 0 && (
+          {shown.length === 0 && (
             <tr>
               <td colSpan="8">No cases match these filters.</td>
             </tr>
