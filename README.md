@@ -140,4 +140,4 @@ Developed as a student project focused on improving complaint management and ins
 
 ## 📄 License
 
-This project is developed for educational and demonstration purposes.
+This project is developed for educational and demonstration purposes..
